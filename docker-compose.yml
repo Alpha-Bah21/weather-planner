@@ -1,4 +1,3 @@
-# user-service and planner-service get added as you build them.
 services:
   weather-service:
     build: ./weather-service
@@ -6,3 +5,19 @@ services:
       - "5001:5001"
     environment:
       - OPENWEATHER_API_KEY=${OPENWEATHER_API_KEY}
+
+  user-service:
+    build: ./user-service
+    ports:
+      - "5002:5002"
+
+  planner-service:
+    build: ./planner-service
+    ports:
+      - "5003:5003"
+    environment:
+      - WEATHER_URL=http://weather-service:5001
+      - USER_URL=http://user-service:5002
+    depends_on:
+      - weather-service
+      - user-service

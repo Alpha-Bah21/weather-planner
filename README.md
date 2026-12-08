@@ -5,8 +5,8 @@ Three small JSON microservices (COSC 319 solo project).
 | Service | Port | Status |
 |---|---|---|
 | weather-service | 5001 | done (first draft) |
-| user-service | 5002 | todo (weeks 5-6) |
-| planner-service | 5003 | todo (weeks 7-8) |
+| user-service | 5002 | done (first draft) |
+| planner-service | 5003 | done (first draft) |
 
 ## Run the weather service
 1. Get a free key at https://openweathermap.org/api
