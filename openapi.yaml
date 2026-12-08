@@ -1,0 +1,260 @@
+openapi: 3.0.3
+info:
+  title: Weather-Based Daily Planner
+  version: 1.0.0
+  description: |
+    Three small JSON microservices. The Planner Service calls the User
+    Preference Service and the Weather Service, then combines their data
+    into a daily activity recommendation.
+
+    Each service runs on its own port (see `servers` on each path):
+    Weather 5001, User 5002, Planner 5003.
+tags:
+  - name: Weather
+  - name: Users
+  - name: Planner
+paths:
+  /weather:
+    servers:
+      - url: http://localhost:5001
+    get:
+      tags: [Weather]
+      summary: Current weather for a city (normalized)
+      parameters:
+        - name: city
+          in: query
+          required: true
+          schema: { type: string }
+          example: Pittsburgh
+      responses:
+        "200":
+          description: Normalized weather
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Weather" }
+              example:
+                location: Pittsburgh, US
+                tempC: 4
+                condition: clouds
+                windKph: 9.3
+        "400":
+          description: Missing `city` parameter
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "Query parameter 'city' is required" }
+        "404":
+          description: City not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "City 'Zzzzzzville' not found" }
+        "500":
+          description: Server is missing its OpenWeatherMap API key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Weather provider unreachable or returned an error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Weather provider unreachable }
+  /users:
+    servers:
+      - url: http://localhost:5002
+    post:
+      tags: [Users]
+      summary: Create a user with activity preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Prefs" }
+            example:
+              indoorPreferred: true
+              activities: [board_games, museum]
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example:
+                userId: "1"
+                indoorPreferred: true
+                activities: [board_games, museum]
+        "400":
+          description: Missing or invalid fields
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "'indoorPreferred' is required" }
+  /users/{id}:
+    servers:
+      - url: http://localhost:5002
+    get:
+      tags: [Users]
+      summary: Get a user
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: "1" }
+      responses:
+        "200":
+          description: The user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example:
+                userId: "1"
+                indoorPreferred: true
+                activities: [board_games, museum]
+        "404":
+          description: Unknown user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "User '99' not found" }
+  /users/{id}/prefs:
+    servers:
+      - url: http://localhost:5002
+    put:
+      tags: [Users]
+      summary: Update one or both preference fields
+      description: Fields you leave out are left unchanged.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: "1" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrefsUpdate" }
+            example: { indoorPreferred: false }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              example:
+                userId: "1"
+                indoorPreferred: false
+                activities: [board_games, museum]
+        "400":
+          description: Empty body or invalid field types
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Unknown user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /plan:
+    servers:
+      - url: http://localhost:5003
+    post:
+      tags: [Planner]
+      summary: Daily recommendation from weather + preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlanRequest" }
+            example: { userId: "1", location: "Pittsburgh, PA" }
+      responses:
+        "200":
+          description: Recommendation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlanResponse" }
+              example:
+                userId: "1"
+                location: Pittsburgh, PA
+                recommendation: Try board games (rainy + indoor preference)
+        "400":
+          description: Missing `userId` or `location`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Unknown user or unknown location
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: "User '99' not found" }
+        "502":
+          description: User or Weather service unreachable or failing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Weather service unreachable }
+  /healthz:
+    get:
+      tags: [Weather, Users, Planner]
+      summary: Health check (exists on all three services)
+      servers:
+        - url: http://localhost:5001
+          description: Weather (user is 5002, planner is 5003)
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              example: { status: ok, service: weather }
+components:
+  schemas:
+    Weather:
+      type: object
+      required: [location, tempC, condition, windKph]
+      properties:
+        location: { type: string, example: "Pittsburgh, US" }
+        tempC: { type: integer, example: 4 }
+        condition:
+          type: string
+          description: Lowercase provider condition (rain, clouds, clear, snow, ...)
+          example: clouds
+        windKph: { type: number, example: 9.3 }
+    Prefs:
+      type: object
+      required: [indoorPreferred, activities]
+      properties:
+        indoorPreferred: { type: boolean }
+        activities:
+          type: array
+          items: { type: string }
+          description: >
+            Known indoor activities include board_games, museum, movies;
+            outdoor include hiking, biking, picnic. Unknown names are ignored.
+    PrefsUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        indoorPreferred: { type: boolean }
+        activities:
+          type: array
+          items: { type: string }
+    User:
+      allOf:
+        - type: object
+          required: [userId]
+          properties:
+            userId: { type: string, example: "1" }
+        - $ref: "#/components/schemas/Prefs"
+    PlanRequest:
+      type: object
+      required: [userId, location]
+      properties:
+        userId: { type: string }
+        location: { type: string }
+    PlanResponse:
+      type: object
+      required: [userId, location, recommendation]
+      properties:
+        userId: { type: string }
+        location: { type: string }
+        recommendation: { type: string }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }

@@ -8,6 +8,25 @@ from flask import Flask, jsonify, request
 OWM_URL = "https://api.openweathermap.org/data/2.5/weather"
 TIMEOUT_SECONDS = 5
 
+US_STATES = {
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID",
+    "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS",
+    "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK",
+    "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+    "WI", "WY", "DC",
+}
+
+
+def build_query(city):
+    """Turn user input like 'Pittsburgh, PA' into OpenWeatherMap's
+    'Pittsburgh,PA,US' form. A two-letter second part that is a US state
+    code is treated as a state; anything else is passed through with
+    spaces around commas removed (e.g. 'Paris, FR' -> 'Paris,FR')."""
+    parts = [p.strip() for p in city.split(",") if p.strip()]
+    if len(parts) == 2 and parts[1].upper() in US_STATES:
+        return f"{parts[0]},{parts[1].upper()},US"
+    return ",".join(parts)
+
 
 def create_app():
     app = Flask(__name__)
@@ -29,7 +48,7 @@ def create_app():
         try:
             resp = requests.get(
                 OWM_URL,
-                params={"q": city, "units": "metric", "appid": api_key},
+                params={"q": build_query(city), "units": "metric", "appid": api_key},
                 timeout=TIMEOUT_SECONDS,
             )
         except requests.RequestException:
