@@ -1,0 +1,8 @@
+# user-service and planner-service get added as you build them.
+services:
+  weather-service:
+    build: ./weather-service
+    ports:
+      - "5001:5001"
+    environment:
+      - OPENWEATHER_API_KEY=${OPENWEATHER_API_KEY}
